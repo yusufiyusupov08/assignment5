@@ -1,4 +1,4 @@
-from booking import BookingSystem
+from v1_initial import BookingSystem
 
 system = BookingSystem()  # Стартовый лимит: 20 мест
 
