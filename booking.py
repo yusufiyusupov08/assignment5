@@ -7,6 +7,25 @@ VALID_PROMO_CODE = "KBTU20"
 DISCOUNT_RATE = 0.20
 
 
+# --- STRATEGY PATTERN FOR PRICING (Task #03) ---
+class PricingStrategy:
+    def calculate(self, quantity: int, base_price: int) -> int:
+        raise NotImplementedError
+
+
+class StandardPricingStrategy(PricingStrategy):
+    def calculate(self, quantity: int, base_price: int) -> int:
+        return quantity * base_price
+
+
+class PromoDiscountStrategy(PricingStrategy):
+    def __init__(self, discount_rate: float = DISCOUNT_RATE):
+        self.discount_rate = discount_rate
+
+    def calculate(self, quantity: int, base_price: int) -> int:
+        return int(quantity * base_price * (1 - self.discount_rate))
+
+
 class BookingSystem:
     def __init__(self, capacity: int = INITIAL_CAPACITY):
         self.remaining_seats = capacity
@@ -20,12 +39,11 @@ class BookingSystem:
         if not re.match(r"^[A-Za-z\s]+$", full_name.strip()):
             return False, "Invalid input: check name and email format."
 
-        # Bug 1 (for Task #05): Weak regex allows invalid emails like 'user@.com' or 'a@b' without TLD dot
-        if not isinstance(email, str) or not re.match(r"^[^@\s]+@[^@\s]+$", email.strip()):
+        if not isinstance(email, str) or not re.match(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$", email.strip()):
             return False, "Invalid input: check name and email format."
 
-        # Bug 2 (for Task #05): isinstance(True, int) is True in Python, allowing boolean True as 1 ticket
-        if not isinstance(ticket_qty, int) or not (1 <= ticket_qty <= MAX_TICKETS_PER_ORDER):
+        # Mitigation R-01: Reject bool explicitly since isinstance(True, int) is True
+        if isinstance(ticket_qty, bool) or not isinstance(ticket_qty, int) or not (1 <= ticket_qty <= MAX_TICKETS_PER_ORDER):
             return False, "Invalid ticket quantity: must be between 1 and 5."
 
         if promo_code is not None and not isinstance(promo_code, str):
@@ -48,8 +66,8 @@ class BookingSystem:
                 "message": error_msg,
             }
 
-        # Bug 3 (for Task #05): Case-sensitive email check allows duplicate bookings like 'User@edu.kz' vs 'user@edu.kz'
-        clean_email = email.strip()
+        # Mitigation R-02: Normalize email case to prevent duplicate bypass
+        clean_email = email.strip().lower()
         if clean_email in self.confirmed_emails:
             return {
                 "status": "REJECTED",
@@ -67,14 +85,14 @@ class BookingSystem:
             }
 
         cleaned_promo = (promo_code or "").strip().upper()
-        subtotal = ticket_qty * BASE_TICKET_PRICE
         if cleaned_promo == VALID_PROMO_CODE:
-            final_price = int(subtotal * (1 - DISCOUNT_RATE))
+            strategy = PromoDiscountStrategy(DISCOUNT_RATE)
             msg = f"Booking confirmed with {VALID_PROMO_CODE} discount ({ticket_qty} tickets)."
         else:
-            final_price = subtotal
+            strategy = StandardPricingStrategy()
             msg = f"Booking confirmed for {full_name.strip()} ({ticket_qty} tickets)."
 
+        final_price = strategy.calculate(ticket_qty, BASE_TICKET_PRICE)
         self.remaining_seats -= ticket_qty
         self.confirmed_emails.add(clean_email)
 
@@ -92,22 +110,3 @@ class BookingSystem:
             f"Total: {result['final_price']} KZT | "
             f"Remaining Seats: {result['remaining_seats']}"
         )
-
-
-def run_demo():
-    system = BookingSystem()
-    samples = [
-        ("Aruzhan Kassymova", "a.kassymova@example.edu", 2, ""),
-        ("Dias Serikov", "dias.s@example.edu", 3, "kbtu20"),
-        ("Timur 123", "timur-invalid-email", 2, ""),
-        ("Madina Alimova", "m.alimova@example.edu", 6, ""),
-    ]
-
-    print("=== Event Ticket Booking Demo ===")
-    for name, mail, qty, promo in samples:
-        res = system.process_booking(name, mail, qty, promo)
-        print(system.format_output(res))
-
-
-if __name__ == "__main__":
-    run_demo()
